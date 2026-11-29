@@ -4,9 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Run from any directory: bun /path/to/bayesplay-js/dist/package-build.mjs
-const output = dirname(fileURLToPath(import.meta.url));
-const root = resolve(output, "..");
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const source = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
 const stage = await mkdtemp(join(tmpdir(), "bayesplay-package-"));
 
@@ -75,9 +73,8 @@ try {
   }
   run([
     "npm", "pack", "--ignore-scripts", "--cache", join(stage, ".npm-cache"),
-    "--pack-destination", output,
+    "--pack-destination", root,
   ], stage);
-  console.log(`\nInstall the .tgz in ${output} with bun add or npm install.`);
 } finally {
   await rm(stage, { recursive: true, force: true });
 }
