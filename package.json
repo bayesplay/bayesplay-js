@@ -4,10 +4,16 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
-    "build": "mkdir -p dist && bun build ./src/index.ts --outfile ./dist/index.js --minify-whitespace --minify-syntax --keep-names"
+    "build": "mkdir -p dist && bun build ./src/index.ts --outfile ./dist/index.js --minify-whitespace --minify-syntax --keep-names",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@types/bun": "latest"
+    "@eslint/js": "^10.0.0",
+    "@types/bun": "latest",
+    "eslint": "^10.10.0",
+    "typescript-eslint": "^8.69.0"
   },
   "peerDependencies": {
     "typescript": "^5"

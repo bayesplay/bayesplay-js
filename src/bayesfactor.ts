@@ -1,109 +1,123 @@
-import { bayesfactor as bf, likelihood as likelihood_wasm, prior as prior_wasm, likelihood_prior } from "bayesplay-wasm";
+import {
+  bayesfactor as bf,
+  likelihood_plot as likelihood_wasm,
+  prior_plot as prior_wasm,
+  multi_plot as likelihood_prior,
+  predictive_plot as predictive_plot_wasm,
+} from "bayesplay-wasm";
 
-type PlotPoint = { x: number; y: number };
-type MultiPlot = { x: number, posterior: number, likelihood: number, prior: number }[];
-
-export function multiplot(likelihood: Likelihood, prior: Prior, values: number[]): { likelihood: PlotPoint[]; alt_prior: PlotPoint[]; null_prior: PlotPoint[] } {
-  const likelihood_definition = transform(likelihood, "likelihood");
-  const prior_definition = transform(prior, "prior");
-  return likelihood_prior(likelihood_definition, prior_definition, new Float64Array(values));
-}
-
-export function prior(prior: Prior, x_values: number[]): PlotPoint[] {
-  const data_model = transform(prior, "prior");
-  let x_array = new Float64Array(x_values);
-  return prior_wasm(data_model, x_array);
-}
-
-export function likelihood(likelihood: Likelihood, x_values: number[]): PlotPoint[] {
-  const data_model = transform(likelihood, "likelihood");
-  let x_array = new Float64Array(x_values);
-  return likelihood_wasm(data_model, x_array);
-}
-
-type PriorParams = {
-  normal: ["mean", "sd"];
-  point: ["point"];
-  uniform: ["min", "max"];
+type ParameterSchema = {
+  required: readonly string[];
+  optional: readonly string[];
 };
 
-type LikelihoodParams = {
-  normal: ["mean", "se"];
+// Each family is defined once, for both TypeScript and runtime validation.
+const PRIOR_PARAMS = {
+  normal: { required: ["mean", "sd"], optional: ["ll", "ul"] },
+  student_t: { required: ["mean", "sd", "df"], optional: ["ll", "ul"] },
+  cauchy: { required: ["location", "scale"], optional: ["ll", "ul"] },
+  point: { required: ["point"], optional: [] },
+  uniform: { required: ["min", "max"], optional: [] },
+  beta: { required: ["alpha", "beta"], optional: ["ll", "ul"] },
+  beta_prime: { required: ["alpha"], optional: ["ll", "ul"] },
+} as const satisfies Record<string, ParameterSchema>;
+
+const LIKELIHOOD_PARAMS = {
+  normal: { required: ["mean", "se"], optional: [] },
+  student_t: { required: ["mean", "sd", "df"], optional: [] },
+  noncentral_t: { required: ["t", "df"], optional: [] },
+  noncentral_d: { required: ["d", "n"], optional: [] },
+  noncentral_d2: { required: ["d", "n1", "n2"], optional: [] },
+  binomial: { required: ["trials", "successes"], optional: [] },
+  variance_ratio: { required: ["u", "df"], optional: [] },
+} as const satisfies Record<string, ParameterSchema>;
+
+type Definitions<Schemas extends Record<string, ParameterSchema>> = {
+  [Family in keyof Schemas & string]: { family: Family }
+  & Record<Schemas[Family]["required"][number], number>
+  & Partial<Record<Schemas[Family]["optional"][number], number | null>>;
 };
 
-type Limits = { normal: ["ll", "ul"]; point: []; uniform: [] };
+type AllLikelihoods = Definitions<typeof LIKELIHOOD_PARAMS>;
+type AllPriors = Definitions<typeof PRIOR_PARAMS>;
 
-const PRIOR_PARAMS: PriorParams = {
-  normal: ["mean", "sd"],
-  point: ["point"],
-  uniform: ["min", "max"],
-};
-
-const LIKELIHOOD_PARAMS: LikelihoodParams = {
-  normal: ["mean", "se"],
-};
-
-type LikelihoodType<Name extends string, Keys extends readonly string[]> = {
-  [K in Keys[number]]: number;
-} & { family: Name };
-
-type Likelihoods<P extends Record<string, readonly string[]>> = {
-  [K in keyof P]: LikelihoodType<K & string, P[K]>;
-};
-
-type PriorType<
-  Name extends string,
-  ParamKeys extends readonly string[],
-  LimitKeys extends readonly string[],
-> = {
-  [K in ParamKeys[number]]: number;
-} & {
-    [K in LimitKeys[number]]?: number | null;
-  } & { family: Name };
-
-type Priors<
-  P extends Record<string, readonly string[]>,
-  L extends Record<keyof P, readonly string[]>,
-> = {
-    [K in keyof P]: PriorType<K & string, P[K], L[K]>;
-  };
-
-type AllLikelihoods = Likelihoods<LikelihoodParams>;
-type AllPriors = Priors<PriorParams, Limits>;
-
-type Likelihood = AllLikelihoods[keyof AllLikelihoods];
-type Prior = AllPriors[keyof AllPriors];
+export type Likelihood = AllLikelihoods[keyof AllLikelihoods];
+export type Prior = AllPriors[keyof AllPriors];
 type AnyDefinition = Likelihood | Prior;
 
 export type NormalLikelihood = AllLikelihoods["normal"];
+export type StudentTLikelihood = AllLikelihoods["student_t"];
+export type NoncentralTLikelihood = AllLikelihoods["noncentral_t"];
+export type NoncentralDLikelihood = AllLikelihoods["noncentral_d"];
+export type NoncentralD2Likelihood = AllLikelihoods["noncentral_d2"];
+export type BinomialLikelihood = AllLikelihoods["binomial"];
+export type VarianceRatioLikelihood = AllLikelihoods["variance_ratio"];
 export type NormalPrior = AllPriors["normal"];
+export type StudentTPrior = AllPriors["student_t"];
+export type CauchyPrior = AllPriors["cauchy"];
 export type PointPrior = AllPriors["point"];
 export type UniformPrior = AllPriors["uniform"];
+export type BetaPrior = AllPriors["beta"];
+export type BetaPrimePrior = AllPriors["beta_prime"];
 
-type NumericParamKey<T> = {
-  [K in keyof T]-?: Extract<T[K], number> extends never ? never : K;
-}[keyof T] & string;
-
-type InterfaceFor<T extends AnyDefinition> = {
-  family: T["family"];
-  params: { name: NumericParamKey<T>; value: number }[];
+export type ModelResult = {
+  comparison: string;
+  /** Undefined when either marginal likelihood could not be computed. */
+  bf: number | undefined;
 };
 
-const transform = <T extends AnyDefinition>(
-  definition: T,
-  kind: "prior" | "likelihood",
-): InterfaceFor<T> => {
+export type ModelResults = ModelResult[];
+
+export type PlotPoint = {
+  x: number;
+  /** Undefined when the density could not be evaluated at x. */
+  y: number | undefined;
+};
+
+export type MultiPlotPoint = {
+  x: number;
+  posterior: number | undefined;
+  likelihood: number | undefined;
+  prior: number | undefined;
+};
+
+export type MultiPlot = MultiPlotPoint[];
+
+// Distribute over the union so each family retains its own parameter names.
+// Null/undefined limits are omitted from this transformed representation.
+type InterfaceFor<T extends AnyDefinition> = T extends AnyDefinition
+  ? {
+    family: T["family"];
+    params: readonly { name: Exclude<keyof T, "family">; value: number }[];
+  }
+  : never;
+
+export type LikelihoodInterface = InterfaceFor<Likelihood>;
+export type PriorInterface = InterfaceFor<Prior>;
+
+function transform(definition: Likelihood, kind: "likelihood"): LikelihoodInterface;
+function transform(definition: Prior, kind: "prior"): PriorInterface;
+function transform(
+  ...[definition, kind]:
+    | [definition: Likelihood, kind: "likelihood"]
+    | [definition: Prior, kind: "prior"]
+) {
   if (typeof definition.family !== "string") {
     throw new Error("Invalid definition: missing or invalid 'family' property");
   }
 
-  const requiredParams =
-    kind === "prior"
-      ? PRIOR_PARAMS[definition.family as keyof PriorParams] ?? []
-      : LIKELIHOOD_PARAMS[definition.family as keyof LikelihoodParams] ?? [];
+  if (!Object.hasOwn(kind === "prior" ? PRIOR_PARAMS : LIKELIHOOD_PARAMS, definition.family)) {
+    throw new Error(`Invalid ${kind} family: '${definition.family}'`);
+  }
 
-  for (const name of requiredParams) {
-    const value = definition[name as keyof T];
+  const schema =
+    kind === "prior"
+      ? PRIOR_PARAMS[definition.family]
+      : LIKELIHOOD_PARAMS[definition.family];
+  const values: Record<string, unknown> = definition;
+
+  for (const name of schema.required) {
+    const value = values[name];
     if (typeof value !== "number" || Number.isNaN(value)) {
       throw new Error(
         `Invalid definition for '${definition.family}': missing or invalid '${name}' parameter`,
@@ -111,23 +125,53 @@ const transform = <T extends AnyDefinition>(
     }
   }
 
-  const params = Object.entries(definition).flatMap(([name, value]) => {
-    if (typeof value === "number") {
-      return {
-        name: name as NumericParamKey<T>,
-        value,
-      };
-    }
-
-    return [];
+  const params: readonly { name: string; value: number }[] = [
+    ...schema.required,
+    ...schema.optional,
+  ].flatMap((name) => {
+    const value = values[name];
+    return typeof value === "number" ? [{ name, value }] : [];
   });
 
-  const transformed_definition: InterfaceFor<T> = {
+  return {
     family: definition.family,
-    params: params,
+    params,
   };
-  return transformed_definition;
-};
+}
+
+export function multiplot(
+  likelihood: Likelihood,
+  prior: Prior,
+  values: readonly number[],
+): MultiPlot {
+  const likelihood_definition = transform(likelihood, "likelihood");
+  const prior_definition = transform(prior, "prior");
+  return likelihood_prior(likelihood_definition, prior_definition, new Float64Array(values));
+}
+
+export function prior_plot(prior: Prior, x_values: readonly number[]): PlotPoint[] {
+  const data_model = transform(prior, "prior");
+  const x_array = new Float64Array(x_values);
+  return prior_wasm(data_model, x_array);
+}
+
+export function likelihood_plot(likelihood: Likelihood, x_values: readonly number[]): PlotPoint[] {
+  const data_model = transform(likelihood, "likelihood");
+  const x_array = new Float64Array(x_values);
+  return likelihood_wasm(data_model, x_array);
+}
+
+export function predictive_plot(
+  likelihood: Likelihood,
+  prior: Prior,
+  x_values: readonly number[],
+): PlotPoint[] {
+  return predictive_plot_wasm(
+    transform(likelihood, "likelihood"),
+    transform(prior, "prior"),
+    new Float64Array(x_values),
+  );
+}
 
 export function bayesfactor(
   likelihood: Likelihood,
@@ -138,4 +182,13 @@ export function bayesfactor(
   const h1 = transform(alt_prior, "prior");
   const h0 = transform(null_prior, "prior");
   return bf(data, h1, h0);
+}
+
+/** Compute a Bayes factor from definitions already in WASM interface format. */
+export function bayesfactor_no_transform(
+  likelihood: LikelihoodInterface,
+  alt_prior: PriorInterface,
+  null_prior: PriorInterface,
+): number {
+  return bf(likelihood, alt_prior, null_prior);
 }

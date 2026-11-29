@@ -1,22 +1,33 @@
-import {
-  bayesfactor,
-  likelihood,
-  prior,
-  multiplot,
-  type NormalLikelihood,
-  type NormalPrior,
-  type PointPrior,
-  type UniformPrior,
-} from "./bayesfactor";
-
-
 export {
   bayesfactor,
-  likelihood,
-  prior,
+  likelihood_plot as likelihood,
+  prior_plot as prior,
   multiplot,
-  type NormalLikelihood,
-  type NormalPrior,
-  type PointPrior,
-  type UniformPrior,
-};
+  predictive_plot,
+} from "./bayesfactor";
+
+export type {
+  Likelihood,
+  Prior,
+  NormalLikelihood,
+  StudentTLikelihood,
+  NoncentralTLikelihood,
+  NoncentralDLikelihood,
+  NoncentralD2Likelihood,
+  BinomialLikelihood,
+  NormalPrior,
+  StudentTPrior,
+  CauchyPrior,
+  BetaPrior,
+  PointPrior,
+  UniformPrior,
+  VarianceRatioLikelihood,
+  BetaPrimePrior,
+  LikelihoodInterface,
+  PriorInterface,
+  ModelResult,
+  ModelResults,
+  PlotPoint,
+  MultiPlotPoint,
+  MultiPlot,
+} from "./bayesfactor";

@@ -13,16 +13,5 @@
   },
   "files": [
     "dist"
-  ],
-  "scripts": {
-    "build:wasm": "wasm-pack build --target web",
-    "build:codegen": "bun scripts/codegen.ts",
-    "build:ts": "tsc",
-    "build": "bun run build:wasm && bun run build:codegen && bun run build:ts",
-    "test": "bun test"
-  },
-  "devDependencies": {
-    "@types/bun": "latest",
-    "typescript": "^5"
-  }
+  ]
 }
