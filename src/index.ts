@@ -32,3 +32,6 @@ export type {
   MultiPlotPoint,
   MultiPlot,
 } from "./bayesfactor";
+
+export * from "./curves";
+export * from "./robustness";

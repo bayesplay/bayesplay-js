@@ -1,5 +1,6 @@
 import {
   bayesfactor as bf,
+  bayesfactor_batch,
   likelihood_plot as likelihood_wasm,
   prior_plot as prior_wasm,
   multi_plot as likelihood_prior,
@@ -184,6 +185,33 @@ export function bayesfactor(
   return bf(data, h1, h0);
 }
 
+/** Evaluate a robustness sweep, preserving the position of failed priors. */
+export function robustnessFactors(likelihood: Likelihood, alternatives: Prior[], nul: Prior): (number | null)[] {
+  const definitions = alternatives.map((prior) => {
+    if (prior.family === "uniform" && prior.min >= prior.max) return null;
+    try {
+      return transform(prior, "prior");
+    } catch {
+      return null;
+    }
+  });
+  try {
+    const factors = bayesfactor_batch(transform(likelihood, "likelihood"), definitions, transform(nul, "prior"));
+    return Array.from(factors, (bf) => Number.isFinite(bf) && bf > 0 ? bf : null);
+  } catch {
+    // A WASM trap aborts the batch. Recover each unaffected point separately.
+    return definitions.map((prior) => {
+      if (!prior) return null;
+      try {
+        const value = bf(transform(likelihood, "likelihood"), prior, transform(nul, "prior"));
+        return Number.isFinite(value) && value > 0 ? value : null;
+      } catch {
+        return null;
+      }
+    });
+  }
+}
+
 /** Compute a Bayes factor from definitions already in WASM interface format. */
 export function bayesfactor_no_transform(
   likelihood: LikelihoodInterface,
@@ -193,47 +221,52 @@ export function bayesfactor_no_transform(
   return bf(likelihood, alt_prior, null_prior);
 }
 
-export function plot_width(likelihood: Likelihood) {
-  const normal = (likelihood: NormalLikelihood) => {
-    const observation = likelihood.mean;
+type PlotWidth = {
+  observed: number;
+  window: [number, number];
+};
+
+export function plot_width(likelihood: Likelihood): PlotWidth {
+  const normal = (likelihood: NormalLikelihood): PlotWidth => {
+    const observed = likelihood.mean;
     const width = 12 * likelihood.se;
-    return { observation, widow: [observation - width, observation + width] };
+    return { observed: observed, window: [observed - width, observed + width] };
   };
 
-  const student_t = (likelihood: StudentTLikelihood) => {
-    const observation = likelihood.mean;
+  const student_t = (likelihood: StudentTLikelihood): PlotWidth => {
+    const observed = likelihood.mean;
     const width = 15 * likelihood.sd;
-    return { observation, widow: [observation - width, observation + width] };
+    return { observed: observed, window: [observed - width, observed + width] };
   };
 
-  const noncentral_t = (likelihood: NoncentralTLikelihood) => {
-    const observation = likelihood.t;
-    const width = Math.max(12, 3 * Math.abs(observation));
-    return { observation, widow: [observation - width, observation + width] };
+  const noncentral_t = (likelihood: NoncentralTLikelihood): PlotWidth => {
+    const observed = likelihood.t;
+    const width = Math.max(12, 3 * Math.abs(observed));
+    return { observed: observed, window: [observed - width, observed + width] };
   };
 
-  const noncentral_d = (likelihood: NoncentralDLikelihood) => {
-    const observation = likelihood.d;
+  const noncentral_d = (likelihood: NoncentralDLikelihood): PlotWidth => {
+    const observed = likelihood.d;
     const width = Math.max(0.6, 12 / Math.sqrt(likelihood.n));
-    return { observation, widow: [observation - width, observation + width] };
+    return { observed: observed, window: [observed - width, observed + width] };
   };
 
-  const noncentral_d2 = (likelihood: NoncentralD2Likelihood) => {
-    const observation = likelihood.d;
+  const noncentral_d2 = (likelihood: NoncentralD2Likelihood): PlotWidth => {
+    const observed = likelihood.d;
     const effective_n = (likelihood.n1 * likelihood.n2) / (likelihood.n1 + likelihood.n2);
     const width = Math.max(0.6, 12 / Math.sqrt(effective_n));
-    return { observation, widow: [observation - width, observation + width] };
+    return { observed: observed, window: [observed - width, observed + width] };
   };
 
-  const variance_ratio = (likelihood: VarianceRatioLikelihood) => {
-    const observation = likelihood.u;
-    const hi = observation * Math.min(10, 1 + 6 * Math.sqrt(2 / likelihood.df));
-    return { observation, widow: [hi / 1000, hi] };
+  const variance_ratio = (likelihood: VarianceRatioLikelihood): PlotWidth => {
+    const observed = likelihood.u;
+    const hi = observed * Math.min(10, 1 + 6 * Math.sqrt(2 / likelihood.df));
+    return { observed: observed, window: [hi / 1000, hi] };
   };
 
-  const binomial = (likelihood: BinomialLikelihood) => {
-    const observation = likelihood.successes;
-    return { observation, widow: [0, 1] };
+  const binomial = (likelihood: BinomialLikelihood): PlotWidth => {
+    const observed = likelihood.successes;
+    return { observed: observed, window: [0, 1] };
   };
 
   switch (likelihood.family) {
