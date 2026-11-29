@@ -192,3 +192,57 @@ export function bayesfactor_no_transform(
 ): number {
   return bf(likelihood, alt_prior, null_prior);
 }
+
+export function plot_width(likelihood: Likelihood) {
+  const normal = (likelihood: NormalLikelihood) => {
+    const observation = likelihood.mean;
+    const width = 12 * likelihood.se;
+    return { observation, widow: [observation - width, observation + width] };
+  };
+
+  const student_t = (likelihood: StudentTLikelihood) => {
+    const observation = likelihood.mean;
+    const width = 15 * likelihood.sd;
+    return { observation, widow: [observation - width, observation + width] };
+  };
+
+  const noncentral_t = (likelihood: NoncentralTLikelihood) => {
+    const observation = likelihood.t;
+    const width = Math.max(12, 3 * Math.abs(observation));
+    return { observation, widow: [observation - width, observation + width] };
+  };
+
+  const noncentral_d = (likelihood: NoncentralDLikelihood) => {
+    const observation = likelihood.d;
+    const width = Math.max(0.6, 12 / Math.sqrt(likelihood.n));
+    return { observation, widow: [observation - width, observation + width] };
+  };
+
+  const noncentral_d2 = (likelihood: NoncentralD2Likelihood) => {
+    const observation = likelihood.d;
+    const effective_n = (likelihood.n1 * likelihood.n2) / (likelihood.n1 + likelihood.n2);
+    const width = Math.max(0.6, 12 / Math.sqrt(effective_n));
+    return { observation, widow: [observation - width, observation + width] };
+  };
+
+  const variance_ratio = (likelihood: VarianceRatioLikelihood) => {
+    const observation = likelihood.u;
+    const hi = observation * Math.min(10, 1 + 6 * Math.sqrt(2 / likelihood.df));
+    return { observation, widow: [hi / 1000, hi] };
+  };
+
+  const binomial = (likelihood: BinomialLikelihood) => {
+    const observation = likelihood.successes;
+    return { observation, widow: [0, 1] };
+  };
+
+  switch (likelihood.family) {
+    case "normal": return normal(likelihood);
+    case "student_t": return student_t(likelihood);
+    case "noncentral_t": return noncentral_t(likelihood);
+    case "noncentral_d": return noncentral_d(likelihood);
+    case "noncentral_d2": return noncentral_d2(likelihood);
+    case "variance_ratio": return variance_ratio(likelihood);
+    case "binomial": return binomial(likelihood);
+  }
+}

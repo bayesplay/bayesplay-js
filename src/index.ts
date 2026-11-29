@@ -4,6 +4,7 @@ export {
   prior_plot as prior,
   multiplot,
   predictive_plot,
+  plot_width,
 } from "./bayesfactor";
 
 export type {
