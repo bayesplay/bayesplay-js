@@ -196,8 +196,14 @@ export function robustnessFactors(likelihood: Likelihood, alternatives: Prior[],
     }
   });
   try {
-    const factors = bayesfactor_batch(transform(likelihood, "likelihood"), definitions, transform(nul, "prior"));
-    return Array.from(factors, (bf) => bf !== null && Number.isFinite(bf) && bf > 0 ? bf : null);
+    // `bayesplay-wasm` declares the batch result as `any`, so give it an
+    // explicit element type instead of letting `Array.from` infer `unknown`.
+    const factors: ArrayLike<number | undefined> = bayesfactor_batch(
+      transform(likelihood, "likelihood"),
+      definitions,
+      transform(nul, "prior"),
+    );
+    return Array.from(factors, (bf) => bf !== undefined && Number.isFinite(bf) && bf > 0 ? bf : null);
   } catch {
     // A WASM trap aborts the batch. Recover each unaffected point separately.
     return definitions.map((prior) => {
