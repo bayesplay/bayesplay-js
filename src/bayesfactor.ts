@@ -5,7 +5,9 @@ import {
   prior_plot as prior_wasm,
   multi_plot as likelihood_prior,
   predictive_plot as predictive_plot_wasm,
+  robustness_batch as robustness_batch_wasm,
 } from "bayesplay-wasm";
+import type { Region, Range, Support } from "./robustness";
 
 type ParameterSchema = {
   required: readonly string[];
@@ -96,6 +98,44 @@ type InterfaceFor<T extends AnyDefinition> = T extends AnyDefinition
 export type LikelihoodInterface = InterfaceFor<Likelihood>;
 export type PriorInterface = InterfaceFor<Prior>;
 
+export interface RobustnessAxis extends Range {
+  /** A parameter of the alternative prior. Include its current value in the range when set. */
+  name: PriorInterface["params"][number]["name"];
+  /** Defaults to 100 for a sweep and 32 per axis for a grid. */
+  steps?: number;
+}
+
+type RobustnessAxes = readonly [RobustnessAxis] | readonly [RobustnessAxis, RobustnessAxis];
+
+export interface RobustnessRequest<Axes extends RobustnessAxes = RobustnessAxes> {
+  likelihood: Likelihood;
+  alternative: Prior;
+  null: Prior;
+  vary: Axes;
+  /** Defaults to 3. Cutoffs below 1 are interpreted as their reciprocal. */
+  cutoff?: number;
+}
+
+export interface RobustnessSweepResult {
+  x: number[];
+  bf10: (number | null)[];
+  support: (Support | null)[];
+  /** Index of the original prior's value in x, if set. */
+  original: number | null;
+  regions: Region[];
+  robust: Range | null;
+}
+
+export interface RobustnessGridResult {
+  x: number[];
+  y: number[];
+  /** The factor for x[i] and y[j] is at j * x.length + i. */
+  bf10: (number | null)[];
+  support: (Support | null)[];
+}
+
+export type RobustnessResult = RobustnessSweepResult | RobustnessGridResult;
+
 function transform(definition: Likelihood, kind: "likelihood"): LikelihoodInterface;
 function transform(definition: Prior, kind: "prior"): PriorInterface;
 function transform(
@@ -183,6 +223,26 @@ export function bayesfactor(
   const h1 = transform(alt_prior, "prior");
   const h0 = transform(null_prior, "prior");
   return bf(data, h1, h0);
+}
+
+/** Evaluate one or two alternative-prior parameters in one engine call. Failed points have null factors and support. */
+export function robustness_batch(request: RobustnessRequest<readonly [RobustnessAxis]>): RobustnessSweepResult;
+export function robustness_batch(request: RobustnessRequest<readonly [RobustnessAxis, RobustnessAxis]>): RobustnessGridResult;
+export function robustness_batch(request: RobustnessRequest): RobustnessResult;
+export function robustness_batch({
+  likelihood,
+  alternative,
+  null: nullPrior,
+  vary,
+  cutoff,
+}: RobustnessRequest): RobustnessResult {
+  return robustness_batch_wasm({
+    likelihood: transform(likelihood, "likelihood"),
+    alternative: transform(alternative, "prior"),
+    null: transform(nullPrior, "prior"),
+    vary,
+    cutoff,
+  });
 }
 
 /** Evaluate a robustness sweep, preserving the position of failed priors. */

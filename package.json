@@ -6,9 +6,9 @@
   "scripts": {
     "dev:vendor-wasm": "bun scripts/vendor-wasm.mjs && bun install --frozen-lockfile",
     "build": "mkdir -p dist && bun build ./src/index.ts --outfile ./dist/index.js --minify-whitespace --minify-syntax --keep-names",
-    "lint": "eslint .",
-    "lint:fix": "eslint . --fix",
-    "typecheck": "tsc --noEmit"
+    "lint": "bun --bun eslint .",
+    "lint:fix": "bun --bun eslint . --fix",
+    "typecheck": "bun --bun tsc --noEmit"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

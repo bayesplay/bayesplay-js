@@ -5,6 +5,7 @@ export {
   multiplot,
   predictive_plot,
   plot_width,
+  robustness_batch,
 } from "./bayesfactor";
 
 export type {
@@ -31,6 +32,11 @@ export type {
   PlotPoint,
   MultiPlotPoint,
   MultiPlot,
+  RobustnessAxis,
+  RobustnessRequest,
+  RobustnessSweepResult,
+  RobustnessGridResult,
+  RobustnessResult,
 } from "./bayesfactor";
 
 export * from "./curves";
