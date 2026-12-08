@@ -5,6 +5,8 @@ import {
   prior_plot as prior_wasm,
   multi_plot as likelihood_prior,
   predictive_plot as predictive_plot_wasm,
+  fixed_planning as fixed_planning_wasm,
+  sequential_planning as sequential_planning_wasm,
   robustness_batch as robustness_batch_wasm,
 } from "bayesplay-wasm";
 import type { Region, Range, Support } from "./robustness";
@@ -344,4 +346,78 @@ export function plot_width(likelihood: Likelihood): PlotWidth {
     case "variance_ratio": return variance_ratio(likelihood);
     case "binomial": return binomial(likelihood);
   }
+}
+
+export type EffectSizePlanningDesign =
+  | { family: "noncentral_d"; sample_sizes: readonly number[] }
+  | { family: "noncentral_d2"; sample_sizes: readonly (readonly [number, number])[] };
+
+interface PlanningModel {
+  alternative: Prior;
+  null: Prior;
+  effect: number;
+  /** Evidence threshold for H1. Defaults to 3. */
+  cutoff?: number;
+}
+
+export interface FixedPlanningRequest extends PlanningModel {
+  designs: EffectSizePlanningDesign | { family: "normal"; standard_errors: readonly number[] };
+}
+
+export interface SequentialPlanningRequest extends PlanningModel {
+  /** Cumulative participant counts at each look. Normal looks also require the known population SD. */
+  looks: EffectSizePlanningDesign | {
+    family: "normal";
+    sample_sizes: readonly number[];
+    population_sd: number;
+  };
+  studies?: number;
+  /** Use a decimal string for seeds above Number.MAX_SAFE_INTEGER. */
+  seed?: number | string;
+  keep_paths?: number;
+}
+
+export interface PlanningRates {
+  H0: number;
+  inconclusive: number;
+  H1: number;
+}
+
+export interface SequentialPlanningResult {
+  stopped: Pick<PlanningRates, "H0" | "H1">[];
+  ended_at: number[];
+  ended_by: number[];
+  average_size: number;
+  rates: PlanningRates;
+  /** One BF10 array per retained study, through its stopping look. Null represents positive infinity. */
+  paths: (number | null)[][];
+}
+
+/** Fixed-sample probabilities in design order. An unresolved design returns null at its index. */
+export function fixed_planning({ alternative, null: nullPrior, ...request }: FixedPlanningRequest): (PlanningRates | null)[] {
+  return fixed_planning_wasm({
+    ...request,
+    alternative: transform(alternative, "prior"),
+    null: transform(nullPrior, "prior"),
+  });
+}
+
+/**
+ * Run one seeded batch with early stopping. Null means the batch was numerically unresolved.
+ *
+ * @example
+ * sequential_planning({
+ *   looks: { family: "normal", sample_sizes: [25, 50, 100], population_sd: 2 },
+ *   alternative: { family: "point", point: 0.5 },
+ *   null: { family: "point", point: 0 },
+ *   effect: 0.25,
+ *   seed: 1234,
+ * });
+ */
+export function sequential_planning({ alternative, null: nullPrior, ...request }: SequentialPlanningRequest): SequentialPlanningResult | null {
+  return sequential_planning_wasm({
+    ...request,
+    alternative: transform(alternative, "prior"),
+    null: transform(nullPrior, "prior"),
+  });
 }

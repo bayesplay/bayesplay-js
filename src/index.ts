@@ -6,6 +6,8 @@ export {
   predictive_plot,
   plot_width,
   robustness_batch,
+  fixed_planning,
+  sequential_planning,
 } from "./bayesfactor";
 
 export type {
@@ -37,6 +39,11 @@ export type {
   RobustnessSweepResult,
   RobustnessGridResult,
   RobustnessResult,
+  EffectSizePlanningDesign,
+  FixedPlanningRequest,
+  SequentialPlanningRequest,
+  PlanningRates,
+  SequentialPlanningResult,
 } from "./bayesfactor";
 
 export * from "./curves";
